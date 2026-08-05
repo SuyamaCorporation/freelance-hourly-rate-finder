@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>フリーランス時間単価損益分岐点計算機</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .input-field {
+    background: #1f2937;
+    border: 1px solid #374151;
+    color: white;
+    border-radius: 0.75rem;
+    padding: 0.625rem 0.875rem;
+    width: 100%;
+    font-size: 0.95rem;
+    transition: border-color 0.15s;
+    -moz-appearance: textfield;
+  }
+  .input-field:focus { outline: none; border-color: #3b82f6; }
+  .input-field::-webkit-outer-spin-button,
+  .input-field::-webkit-inner-spin-button { -webkit-appearance: none; }
+  select.input-field { cursor: pointer; }
+  .result-card {
+    background: linear-gradient(135deg, #1e3a5f, #1e1b4b);
+    border: 1px solid #3b82f6;
+    border-radius: 1rem;
+    padding: 1.5rem;
+  }
+  .bar { transition: width 0.6s cubic-bezier(.4,0,.2,1); border-radius: 4px; }
+  .step-number {
+    width: 1.75rem; height: 1.75rem;
+    background: #3b82f6;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem; font-weight: 700; flex-shrink: 0;
+    color: white;
+  }
+  .scenario-table th { background: #1f2937; }
+  .scenario-highlight { background: #1e3a5f; }
+</style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen font-sans">
+
+<header class="bg-gradient-to-r from-emerald-900 to-teal-900 px-4 py-4 shadow-xl">
+  <div class="max-w-5xl mx-auto">
+    <h1 class="text-xl md:text-2xl font-bold text-white">💰 フリーランス時間単価計算機</h1>
+    <p class="text-emerald-200 text-sm mt-0.5">最低必要請求単価を科学的に算出する</p>
+  </div>
+</header>
+
+<main class="max-w-5xl mx-auto px-4 py-6">
+<div class="grid md:grid-cols-5 gap-6">
+
+<!-- Input Panel -->
+<div class="md:col-span-2 space-y-5">
+
+  <!-- Currency -->
+  <div class="bg-gray-800 rounded-2xl p-5 shadow-xl">
+    <label class="block text-sm font-medium text-gray-300 mb-2">通貨</label>
+    <select id="currency" class="input-field" onchange="recalculate()" aria-label="通貨を選択">
+      <option value="JPY">¥ 日本円 (JPY)</option>
+      <option value="USD">$ 米ドル (USD)</option>
+      <option value="EUR">€ ユーロ (EUR)</option>
+    </select>
+  </div>
+
+  <!-- Expenses -->
+  <div class="bg-gray-800 rounded-2xl p-5 shadow-xl">
+    <h2 class="font-semibold text-emerald-300 mb-4">月間固定費</h2>
+    <div class="space-y-3">
+      <div>
+        <label class="text-sm text-gray-400 block mb-1">月間生活費 <span class="text-red-400">*</span></label>
+        <input type="number" id="monthlyExpenses" value="200000" min="0" class="input-field" oninput="recalculate()" aria-label="月間生活費">
+      </div>
+      <div>
+        <label class="text-sm text-gray-400 block mb-1">月間事業経費</label>
+        <input type="number" id="businessExpenses" value="30000" min="0" class="input-field" oninput="recalculate()" aria-label="月間事業経費">
+      </div>
+      <div>
+        <label class="text-sm text-gray-400 block mb-1">月間税・社保概算</label>
+        <input type="number" id="taxExpenses" value="50000" min="0" class="input-field" oninput="recalculate()" aria-label="税・社保概算">
+      </div>
+    </div>
+  </div>
+
+  <!-- Income Goal -->
+  <div class="bg-gray-800 rounded-2xl p-5 shadow-xl">
+    <h2 class="font-semibold text-emerald-300 mb-4">収入目標</h2>
+    <div class="space-y-3">
+      <div>
+        <label class="text-sm text-gray-400 block mb-1">目標年収</label>
+        <input type="number" id="targetAnnual" value="6000000" min="0" class="input-field" oninput="recalculate()" aria-label="目標年収">
+      </div>
+    </div>
+  </div>
+
+  <!-- Working Hours -->
+  <div class="bg-gray-800 rounded-2xl p-5 shadow-xl">
+    <h2 class="font-semibold text-emerald-300 mb-4">稼働時間</h2>
+    <div class="space-y-3">
+      <div>
+        <label class="text-sm text-gray-400 block mb-1">週稼働可能時間 <span id="hoursLabel" class="text-white font-medium">40h</span></label>
+        <input type="range" id="weeklyHours" min="5" max="80" value="40" class="w-full accent-emerald-500" oninput="updateSlider('weeklyHours','hoursLabel','h'); recalculate()" aria-label="週稼働可能時間">
+        <div class="flex justify-between text-xs text-gray-500 mt-1"><span>5h</span><span>80h</span></div>
+      </div>
+      <div>
+        <label class="text-sm text-gray-400 block mb-1">非請求割合 <span id="nonBillLabel" class="text-white font-medium">30%</span>
+          <span class="text-xs text-gray-500 ml-1">(営業・管理等)</span>
+        </label>
+        <input type="range" id="nonBillable" min="0" max="80" value="30" class="w-full accent-orange-500" oninput="updateSlider('nonBillable','nonBillLabel','%'); recalculate()" aria-label="非請求割合">
+        <div class="flex justify-between text-xs text-gray-500 mt-1"><span>0%</span><span>80%</span></div>
+      </div>
+      <div>
+        <label class="text-sm text-gray-400 block mb-1">年間休暇週数 <span id="vacWeeksLabel" class="text-white font-medium">3週</span></label>
+        <input type="range" id="vacWeeks" min="0" max="12" value="3" class="w-full accent-purple-500" oninput="updateSlider('vacWeeks','vacWeeksLabel','週'); recalculate()" aria-label="年間休暇週数">
+        <div class="flex justify-between text-xs text-gray-500 mt-1"><span>0</span><span>12週</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Result Panel -->
+<div class="md:col-span-3 space-y-5">
+
+  <!-- Main Result -->
+  <div class="result-card shadow-xl">
+    <div class="text-sm text-blue-300 mb-1">最低必要請求単価</div>
+    <div id="minRate" class="text-5xl font-bold text-white mb-1">¥0</div>
+    <div class="text-sm text-gray-400">時間あたり</div>
+    <div class="mt-4 grid grid-cols-2 gap-3">
+      <div class="bg-white/10 rounded-xl p-3">
+        <div class="text-xs text-gray-400">月間請求可能時間</div>
+        <div id="billableHours" class="text-xl font-bold text-emerald-300">0h</div>
+      </div>
+      <div class="bg-white/10 rounded-xl p-3">
+        <div class="text-xs text-gray-400">月間必要収入</div>
+        <div id="monthlyNeeded" class="text-xl font-bold text-emerald-300">¥0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Calculation Steps -->
+  <div class="bg-gray-800 rounded-2xl p-5 shadow-xl">
+    <h2 class="font-semibold text-gray-300 mb-4">計算ステップ</h2>
+    <div id="calcSteps" class="space-y-3"></div>
+  </div>
+
+  <!-- Scenario Table -->
+  <div class="bg-gray-800 rounded-2xl p-5 shadow-xl overflow-x-auto">
+    <h2 class="font-semibold text-gray-300 mb-3">単価別月収シナリオ</h2>
+    <table class="w-full text-sm scenario-table" role="table" aria-label="単価別月収シナリオ">
+      <thead>
+        <tr class="text-left">
+          <th class="px-3 py-2 rounded-tl-lg text-gray-400">単価</th>
+          <th class="px-3 py-2 text-gray-400">月収入</th>
+          <th class="px-3 py-2 text-gray-400">年収入</th>
+          <th class="px-3 py-2 rounded-tr-lg text-gray-400">余裕度</th>
+        </tr>
+      </thead>
+      <tbody id="scenarioTable"></tbody>
+    </table>
+  </div>
+
+  <!-- Bar Chart -->
+  <div class="bg-gray-800 rounded-2xl p-5 shadow-xl">
+    <h2 class="font-semibold text-gray-300 mb-4">単価別年収比較</h2>
+    <div id="barChart" class="space-y-3"></div>
+  </div>
+
+</div>
+</div>
+</main>
+
+<script>
+const currencies = {
+  JPY: { symbol: '¥', locale: 'ja-JP', factor: 1 },
+  USD: { symbol: '$', locale: 'en-US', factor: 0.0067 },
+  EUR: { symbol: '€', locale: 'de-DE', factor: 0.0062 },
+};
+
+function fmt(val) {
+  const c = currencies[document.getElementById('currency').value];
+  const converted = val * c.factor;
+  if (c.locale === 'ja-JP') return `¥${Math.round(converted).toLocaleString('ja-JP')}`;
+  return new Intl.NumberFormat(c.locale, { style: 'currency', currency: document.getElementById('currency').value, maximumFractionDigits: 0 }).format(converted);
+}
+
+function updateSlider(id, labelId, suffix) {
+  document.getElementById(labelId).textContent = document.getElementById(id).value + suffix;
+}
+
+function recalculate() {
+  const monthlyExpenses = +document.getElementById('monthlyExpenses').value || 0;
+  const businessExpenses = +document.getElementById('businessExpenses').value || 0;
+  const taxExpenses = +document.getElementById('taxExpenses').value || 0;
+  const targetAnnual = +document.getElementById('targetAnnual').value || 0;
+  const weeklyHours = +document.getElementById('weeklyHours').value || 40;
+  const nonBillablePct = +document.getElementById('nonBillable').value || 30;
+  const vacWeeks = +document.getElementById('vacWeeks').value || 0;
+
+  const totalMonthlyFixed = monthlyExpenses + businessExpenses + taxExpenses;
+  const targetMonthly = targetAnnual / 12;
+  const monthlyNeeded = totalMonthlyFixed + targetMonthly;
+
+  const workWeeks = 52 - vacWeeks;
+  const billablePct = (100 - nonBillablePct) / 100;
+  const weeklyBillable = weeklyHours * billablePct;
+  const monthlyBillable = (workWeeks * weeklyBillable) / 12;
+
+  const minRate = monthlyBillable > 0 ? monthlyNeeded / monthlyBillable : 0;
+
+  // Update main
+  document.getElementById('minRate').textContent = fmt(Math.ceil(minRate / 100) * 100);
+  document.getElementById('billableHours').textContent = `${Math.round(monthlyBillable)}h`;
+  document.getElementById('monthlyNeeded').textContent = fmt(monthlyNeeded);
+
+  // Calc steps
+  document.getElementById('calcSteps').innerHTML = [
+    { n: 1, label: '月間固定費計', val: fmt(totalMonthlyFixed), note: `生活費 + 事業経費 + 税社保` },
+    { n: 2, label: '目標月収', val: fmt(targetMonthly), note: `年収 ÷ 12` },
+    { n: 3, label: '月間必要収入', val: fmt(monthlyNeeded), note: `固定費 + 目標月収` },
+    { n: 4, label: '月間請求可能時間', val: `${Math.round(monthlyBillable)}h`, note: `週${weeklyHours}h × ${billablePct*100}%請求 × ${(workWeeks/12).toFixed(1)}週/月` },
+    { n: 5, label: '最低時間単価', val: fmt(Math.ceil(minRate/100)*100), note: `月間必要収入 ÷ 請求可能時間` },
+  ].map(s => `
+    <div class="flex items-start gap-3">
+      <div class="step-number">${s.n}</div>
+      <div class="flex-1">
+        <div class="flex justify-between items-baseline">
+          <span class="text-sm text-gray-400">${s.label}</span>
+          <span class="font-semibold text-white text-sm">${s.val}</span>
+        </div>
+        <div class="text-xs text-gray-500">${s.note}</div>
+      </div>
+    </div>`).join('');
+
+  // Scenarios
+  const scenarios = [
+    { mult: 1, label: '最低単価', cls: 'text-gray-300' },
+    { mult: 1.2, label: '+20%', cls: 'text-emerald-300' },
+    { mult: 1.5, label: '+50%', cls: 'text-blue-300' },
+    { mult: 2.0, label: '+100%', cls: 'text-purple-300' },
+  ];
+
+  const tbody = document.getElementById('scenarioTable');
+  tbody.innerHTML = scenarios.map((s, i) => {
+    const rate = minRate * s.mult;
+    const monthly = rate * monthlyBillable;
+    const annual = monthly * 12;
+    const surplus = annual - (totalMonthlyFixed * 12);
+    const isMin = i === 0;
+    return `<tr class="${isMin ? 'scenario-highlight' : ''} border-t border-gray-700">
+      <td class="px-3 py-2.5">
+        <span class="${s.cls} font-semibold">${fmt(Math.ceil(rate/100)*100)}/h</span>
+        <span class="ml-1 text-xs text-gray-500">${s.label}</span>
+      </td>
+      <td class="px-3 py-2.5 text-sm">${fmt(monthly)}</td>
+      <td class="px-3 py-2.5 text-sm">${fmt(annual)}</td>
+      <td class="px-3 py-2.5">
+        <span class="text-xs px-2 py-0.5 rounded-full ${surplus > 0 ? 'bg-green-900/50 text-green-400' : 'bg-red-900/50 text-red-400'}">
+          ${surplus >= 0 ? '+' : ''}${fmt(surplus)}
+        </span>
+      </td>
+    </tr>`;
+  }).join('');
+
+  // Bar chart
+  const maxAnnual = minRate * 2 * monthlyBillable * 12;
+  document.getElementById('barChart').innerHTML = scenarios.map(s => {
+    const rate = minRate * s.mult;
+    const annual = rate * monthlyBillable * 12;
+    const pct = maxAnnual > 0 ? (annual / maxAnnual) * 100 : 0;
+    const colors = ['bg-gray-500', 'bg-emerald-500', 'bg-blue-500', 'bg-purple-500'];
+    const colorIdx = scenarios.indexOf(s);
+    return `<div>
+      <div class="flex justify-between text-xs mb-1">
+        <span class="text-gray-400">${fmt(Math.ceil(rate/100)*100)}/h <span class="text-gray-500">${s.label}</span></span>
+        <span class="text-gray-300 font-medium">${fmt(annual)}/年</span>
+      </div>
+      <div class="bg-gray-700 rounded-full h-5">
+        <div class="bar ${colors[colorIdx]} h-5 rounded-full flex items-center justify-end pr-2" style="width:${pct}%">
+          <span class="text-xs text-white font-bold hidden md:block">${fmt(Math.ceil(rate/100)*100)}</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+recalculate();
+</script>
+</body>
+</html>
